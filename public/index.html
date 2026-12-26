@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f6f3ec" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d0e11" media="(prefers-color-scheme: dark)">
+  <title>Phatt Se Saaf</title>
+  <meta name="description" content="Turn your text into a clean PDF. No login. Everything stays on your device and erases itself on your schedule, from instantly up to 7 days.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Phatt Se Saaf">
+  <meta property="og:title" content="Phatt Se Saaf: text to PDF that erases itself">
+  <meta property="og:description" content="No login. Your PDF is made on your device and erases itself on your schedule, from instantly up to 7 days.">
+  <meta name="twitter:card" content="summary">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <aside id="phBanner" class="banner" role="note">
+    <p><strong>Welcome, Product Hunt!</strong> Thanks for stopping by on launch day. No sign-up needed, so try it right now.</p>
+    <button id="phClose" type="button" class="banner-x" aria-label="Dismiss welcome message">&times;</button>
+  </aside>
+
+  <header class="top">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+        <path d="M7 3h13l6 6v20H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M20 3v6h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M11 17h10M11 21h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 3"/>
+      </svg>
+      <span>Phatt Se Saaf</span>
+    </div>
+    <div class="top-right">
+      <p id="privacyBadge" class="badge" role="status" aria-live="polite"></p>
+      <button id="installBtn" class="btn small" type="button" hidden>Install app</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>Phatt se PDF. Phatt se <em>saaf</em>.</h1>
+      <p>Turn your text into a clean PDF in seconds. No account, no history. You choose how long anything stays on your device: not at all, ten seconds, an hour, up to seven days. Then it erases itself.</p>
+    </section>
+
+    <div class="grid">
+      <form id="form" class="panel compose" autocomplete="off" novalidate>
+        <label class="lbl" id="promptLabel" for="prompt">Paste or type your notes</label>
+        <textarea id="prompt" rows="9" maxlength="8000" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <div class="meta-row">
+          <div class="samples" aria-label="Sample text">
+            <button type="button" class="chip-btn" data-sample="sop">Access SOP</button>
+            <button type="button" class="chip-btn" data-sample="postmortem">Postmortem</button>
+            <button type="button" class="chip-btn" data-sample="brief">Client brief</button>
+          </div>
+          <span id="count" class="count" aria-live="off">0 / 8000</span>
+        </div>
+        <p id="formatTip" class="hint">Tip: start with a title line. Use ## for headings, - for bullets, 1. for steps, [ ] for tasks and | for tables.</p>
+
+        <fieldset id="engineSet" hidden>
+          <legend>Who writes the document?</legend>
+          <div class="chips">
+            <label class="chip"><input type="radio" name="engine" value="ai" checked><span>AI writes it</span></label>
+            <label class="chip"><input type="radio" name="engine" value="private"><span>Just format my text</span></label>
+          </div>
+          <p id="engineHint" class="hint"></p>
+          <p id="aiNote" class="hint" hidden></p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Layout</legend>
+          <div class="chips">
+            <label class="chip"><input type="radio" name="preset" value="clean" checked><span>Clean report</span></label>
+            <label class="chip"><input type="radio" name="preset" value="sop"><span>Workflow SOP</span></label>
+            <label class="chip"><input type="radio" name="preset" value="compact"><span>Compact notes</span></label>
+            <label class="select-wrap"><span class="sr">Page size</span>
+              <select id="pageSize"><option value="A4">A4</option><option value="Letter">Letter</option></select>
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Erase my data after&hellip;</legend>
+          <div class="chips">
+            <label class="chip"><input type="radio" name="retention" value="0" checked><span>Instant</span></label>
+            <label class="chip"><input type="radio" name="retention" value="10"><span>10 sec</span></label>
+            <label class="chip"><input type="radio" name="retention" value="60"><span>1 min</span></label>
+            <label class="chip"><input type="radio" name="retention" value="3600"><span>1 hour</span></label>
+            <label class="chip"><input type="radio" name="retention" value="86400"><span>1 day</span></label>
+            <label class="chip"><input type="radio" name="retention" value="604800"><span>7 days</span></label>
+            <label class="chip"><input type="radio" name="retention" value="custom"><span>Custom</span></label>
+          </div>
+          <div id="customRow" class="custom" hidden>
+            <input id="customNum" type="number" inputmode="numeric" min="1" step="1" value="30" aria-label="Custom amount">
+            <select id="customUnit" aria-label="Custom unit">
+              <option value="s">seconds</option>
+              <option value="m">minutes</option>
+              <option value="h">hours</option>
+              <option value="d">days</option>
+            </select>
+            <span class="hint">1 second to 7 days</span>
+          </div>
+          <p id="retentionHint" class="hint"></p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Owner name on the PDF</legend>
+          <div class="chips">
+            <label class="chip"><input type="radio" name="owner" value="ask" checked><span>Ask me first</span></label>
+            <label class="chip"><input type="radio" name="owner" value="none"><span>Leave it out</span></label>
+            <label class="chip"><input type="radio" name="owner" value="name"><span>Add a name</span></label>
+          </div>
+          <div id="ownerRow" class="custom" hidden>
+            <input id="ownerName" type="text" maxlength="80" autocomplete="off" spellcheck="false" placeholder="Name to show as owner" aria-label="Owner name">
+          </div>
+          <p class="hint"><strong>Add a name:</strong> fills blank owner cells and adds an "Owner:" line under the title. <strong>Leave it out:</strong> the PDF gets no owner column, section or line (names you wrote yourself stay). Either way the AI never sees this name.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Safety</legend>
+          <label class="field">
+            <span>Sensitive details (emails, phones, Aadhaar, PAN, cards, API keys)</span>
+            <select id="protect">
+              <option value="off">Leave as typed</option>
+              <option id="optShield" value="shield">Shield: hide from the AI, restore in the PDF</option>
+              <option value="redact">Redact: remove from the PDF for good</option>
+            </select>
+          </label>
+          <label class="check"><input id="burn" type="checkbox" disabled> <span>Erase the saved copy right after my first download</span></label>
+        </fieldset>
+
+        <div id="ownerAsk" class="ask" role="group" aria-label="Owner name question" hidden>
+          <p><strong>Your text mentions owners.</strong> Add a name wherever no owner is given, or leave owners out of the PDF entirely?</p>
+          <input id="askName" type="text" maxlength="80" autocomplete="off" spellcheck="false" placeholder="Name to show as owner" aria-label="Owner name">
+          <div class="ask-actions">
+            <button id="askYes" class="btn primary" type="button">Add this name</button>
+            <button id="askNo" class="btn" type="button">Leave it out</button>
+          </div>
+        </div>
+
+        <p id="formError" class="error" role="alert" hidden></p>
+        <button id="go" class="btn primary" type="submit">Generate PDF <kbd>Ctrl/&#8984; + Enter</kbd></button>
+      </form>
+
+      <div class="right-col">
+        <section id="stage" class="panel stage" aria-live="polite">
+          <div id="empty" class="state">
+            <div class="paper ghost" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+            <p>Your document appears here. Nothing is saved unless you pick a time, and anything saved is erased on schedule.</p>
+          </div>
+
+          <div id="loading" class="state" hidden>
+            <div class="spinner" aria-hidden="true"></div>
+            <p>Making your PDF&hellip;</p>
+          </div>
+
+          <div id="result" hidden>
+            <div class="statusbar">
+              <div class="status-line">
+                <span id="statusText"></span>
+                <span id="clock" class="clock" hidden></span>
+              </div>
+              <div id="fuse" class="fuse" hidden><div id="fuseFill"></div></div>
+              <p id="engineNote" class="hint" hidden></p>
+            </div>
+            <article id="paper" class="paper" tabindex="-1"></article>
+            <div class="actions">
+              <button id="dl" class="btn primary" type="button">Download PDF</button>
+              <button id="del" class="btn danger" type="button" hidden>Delete now</button>
+              <button id="clear" class="btn ghost" type="button">Clear everything</button>
+            </div>
+            <p id="notice" class="hint" role="status"></p>
+          </div>
+
+          <div id="wiped" class="state" hidden>
+            <div class="ash" aria-hidden="true"><i></i><i></i><i></i></div>
+            <h2 id="wipedTitle">Wiped</h2>
+            <p id="wipedText"></p>
+          </div>
+        </section>
+
+        <section id="saved" class="panel saved" hidden>
+          <div class="saved-head">
+            <h2>Saved on this device</h2>
+            <button id="eraseAll" class="btn small danger" type="button">Erase all now</button>
+          </div>
+          <p class="hint">Only in this browser. Each file erases itself when its timer ends.</p>
+          <ul id="savedList"></ul>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <details>
+      <summary>Exactly how your data is handled</summary>
+      <ul>
+        <li><strong>Just format my text:</strong> your text is turned into a PDF inside your browser. It is never sent to a server, and the app keeps working offline after your first visit.</li>
+        <li><strong>AI writes it</strong> (only if this site has AI switched on and you choose it): <span id="aiFootText">your prompt is sent to an AI service to write the text. This site does not store or log it, but the AI service receives it and has its own privacy terms. The PDF is still made on your device. Use Shield or Redact for sensitive details.</span></li>
+        <li><strong>Instant:</strong> nothing is saved. The PDF and preview exist only in this tab until you clear or close it.</li>
+        <li><strong>Timed:</strong> a copy is kept in this browser's own storage and deleted automatically when the timer ends, together with the preview and the text you typed (if you have not changed it). The timer is watched every moment the page is open and checked again every time you open the app. If the browser stays closed past the time, the file is deleted the next time you open the app, and it is never shown or downloadable after it expires.</li>
+        <li><strong>No accounts, cookies, ads or analytics.</strong> The website's host may still record routine visit data such as IP address and time, never your text.</li>
+        <li><strong>Outside our control:</strong> the PDF you download, your browser's own history, how thoroughly your device wipes deleted storage, and the AI provider's own policy when AI mode is used.</li>
+      </ul>
+    </details>
+  </footer>
+  <noscript><p class="noscript">This app needs JavaScript to turn your text into a PDF on your device.</p></noscript>
+</body>
+</html>
