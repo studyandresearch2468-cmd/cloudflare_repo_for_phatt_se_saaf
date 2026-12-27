@@ -9,3 +9,5 @@ This repository is what Cloudflare deploys:
 - `wrangler.jsonc` ties them together. Request logging is switched off on purpose.
 
 Build command: none. Deploy command: `npx wrangler deploy`.
+
+Deployed with Cloudflare Workers Builds from the main branch.
