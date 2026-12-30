@@ -1,8 +1,10 @@
 import { buildDocument, LIMITS } from './js/engine.js';
 import * as store from './js/store.js';
+import { createProof } from './js/proof.js';
 
 // For anyone reading the code: there are no cookies, no localStorage and no sessionStorage here.
-// The only browser storage is IndexedDB (js/store.js), and only when a retention time is chosen.
+// The only browser storage is IndexedDB (js/store.js), and only after you download a PDF with a timer chosen.
+// Until you download, the PDF exists only in this tab's memory.
 
 // Launch-day welcome banner for Product Hunt visitors. After launch day, change true to false and upload the site again.
 const SHOW_LAUNCH_BANNER = true;
@@ -14,7 +16,7 @@ const IDS = [
   'burn', 'formError', 'go', 'privacyBadge', 'installBtn', 'engineSet', 'engineHint', 'formatTip', 'ownerRow',
   'ownerName', 'ownerAsk', 'askName', 'askYes', 'askNo', 'phBanner', 'phClose', 'empty', 'loading', 'result',
   'wiped', 'wipedTitle', 'wipedText', 'statusText', 'clock', 'fuse', 'fuseFill', 'engineNote', 'paper', 'notice',
-  'dl', 'del', 'clear', 'saved', 'savedList', 'eraseAll', 'optShield', 'aiNote', 'aiFootText',
+  'dl', 'del', 'clear', 'saved', 'savedList', 'eraseAll', 'optShield', 'aiNote', 'aiFootText', 'startNow', 'timerStartRow',
 ];
 const el = Object.fromEntries(IDS.map((id) => [id, document.getElementById(id)]));
 for (const [id, node] of Object.entries(el)) if (!node) console.error(`Missing element #${id}`);
@@ -82,11 +84,25 @@ const WIPED = {
   expiredWithText: ['Time is up', 'Your file, this preview and the text you typed were erased from this device. A PDF you already downloaded is yours to keep or delete.'],
   gone: ['Already erased', 'This file was already erased (maybe from another tab). The preview has been cleared.'],
   deleted: ['Deleted', 'The saved copy and this preview were erased from this device.'],
+  discarded: ['Erased', 'You chose not to download it, so the PDF and this preview were erased from this tab. Nothing was saved.'],
   cleared: ['Cleared', 'The preview and your text are gone from this page. Any saved copy of this file was erased too.'],
 };
 
+// What the privacy check shows after each kind of erase.
+const ERASE_LABELS = {
+  expired: 'the time was up',
+  expiredWithText: 'the time was up, and your typed text was cleared too',
+  gone: 'it was erased in another tab',
+  deleted: 'you erased it',
+  discarded: 'you erased it without downloading',
+  cleared: 'you cleared the page',
+};
+
 let cfg = { ai: false, provider: null, plan: 'free', maxPromptChars: LIMITS.maxPromptChars };
-let cur = null; // the document on screen: { id, stored, filename, blob, burn, doc, createdAt, expiresAt, totalMs }
+// The document on screen: { id, stored, filename, blob, burn, doc, engine, ttl, createdAt, expiresAt, totalMs, downloaded, phase }.
+// phase: 'instant' (nothing is saved, no timer), 'waiting' (made, not downloaded yet: no timer, only in this tab's memory)
+// or 'counting' (downloaded: the erase timer is running and a saved copy may exist).
+let cur = null;
 let storageOk = false;
 const registry = new Map(); // id -> { title, filename, createdAt, expiresAt } for files saved on this device
 
@@ -105,6 +121,9 @@ function duration(sec) {
   }
   return parts.slice(0, 2).join(' ') || '0 seconds';
 }
+
+// "10 seconds" -> "10-second", for use before a noun ("the 10-second timer"); "1 hour 30 minutes" -> "1-hour 30-minute"
+const adjective = (sec) => duration(sec).replace(/(\d+) (day|hour|minute|second)s?/g, '$1-$2');
 
 function clockText(ms) {
   const s = Math.max(0, Math.ceil(ms / 1000));
@@ -191,6 +210,8 @@ function syncRetentionUi() {
   const timed = ttl !== 0;
   el.burn.disabled = !timed || ttl === null;
   if (!timed) el.burn.checked = false;
+  el.timerStartRow.hidden = !timed; // an instant document has no countdown to start
+  const startNow = form.elements.timerStart.value === 'now';
 
   const ai = engineChoice() === 'ai';
   if (ttl === null) {
@@ -204,9 +225,14 @@ function syncRetentionUi() {
       ? 'The PDF is made right here in your browser and this site keeps nothing. Your prompt still goes to the AI service, so keep sensitive details out. Download the PDF before you clear or close the page.'
       : 'The PDF is made right here in your browser and nothing is kept. Download it before you clear or close the page.';
   } else {
-    el.privacyBadge.textContent = ai ? `Prompt goes to ${providerName()} · your copy here erases after ${duration(ttl)}` : `Stays on this device only · erases after ${duration(ttl)}`;
+    if (startNow) {
+      el.privacyBadge.textContent = ai ? `Prompt goes to ${providerName()} · your copy here erases after ${duration(ttl)}` : `Stays on this device only · erases after ${duration(ttl)}`;
+      el.retentionHint.textContent = `The ${adjective(ttl)} timer starts the moment your PDF is made, whether or not you have downloaded it. A copy stays in this browser for that long, then it is deleted automatically along with this preview and the text you typed (if you have not changed it). Download it before the time is up.`;
+    } else {
+      el.privacyBadge.textContent = ai ? `Prompt goes to ${providerName()} · your copy here erases ${duration(ttl)} after download` : `Stays on this device only · erases ${duration(ttl)} after download`;
+      el.retentionHint.textContent = `Your PDF waits here until you download it or erase it, and nothing is saved before that. The ${adjective(ttl)} timer starts when you download: a copy then stays in this browser for that long and is deleted automatically along with this preview and the text you typed (if you have not changed it).`;
+    }
     el.privacyBadge.classList.add('timed');
-    el.retentionHint.textContent = `A copy stays in this browser for ${duration(ttl)}, then it is deleted automatically along with this preview and the text you typed (if you have not changed it). Reopen it from "Saved on this device" until then, or delete it sooner.`;
   }
 }
 
@@ -293,6 +319,44 @@ function loadPdfkit() {
   return pdfkitPromise;
 }
 
+// ---------- the privacy check panel (js/proof.js): it reads storage, the request log and the page's security rule
+async function prepareTest() {
+  const PDFDocument = await loadPdfkit();
+  return async (phrase) => {
+    const r = await buildDocument({
+      prompt: `Privacy test\n## ${phrase}\n- Built and thrown away inside this tab`,
+      preset: 'compact',
+      pageSize: 'A4',
+      protect: 'off',
+      ownerMode: 'unset',
+      engine: 'private',
+      PDFDocument,
+    });
+    const bytes = r.pdf.length;
+    const found = JSON.stringify(r.doc).includes(phrase);
+    r.pdf.fill(0);
+    return { bytes, found };
+  };
+}
+
+const proof = createProof({
+  store,
+  prepareTest,
+  getView: () => ({
+    hasDoc: Boolean(cur),
+    docBytes: cur?.blob?.size ?? 0,
+    provider: cfg.ai ? providerName() : null,
+  }),
+});
+
+// A PDF that was made but not downloaded exists only in this tab: warn before the tab is closed or reloaded.
+window.addEventListener('beforeunload', (e) => {
+  if (cur && !cur.downloaded && !cur.stored) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+
 // ---------- optional AI (only when this site offers it)
 async function fetchDraft({ prompt, preset, ownerMode }) {
   let res;
@@ -366,22 +430,60 @@ async function syncFromStore() {
 }
 
 // ---------- the document on screen
-function showTimedStatus() {
+function showStatus() {
+  if (!cur) return;
+  el.del.hidden = false;
+  if (cur.phase === 'waiting') {
+    // Made but not downloaded: no clock yet. The timer starts at the first download, so it can never run out unseen.
+    el.clock.hidden = true;
+    el.fuse.hidden = true;
+    el.del.textContent = 'Erase without downloading';
+    el.startNow.hidden = false;
+    el.statusText.textContent = `Ready. Download it, or erase it now. The ${adjective(cur.ttl)} timer starts when you download.`;
+    el.notice.textContent = `Nothing is saved yet: this PDF exists only in this tab${cur.burn ? ', and no copy will be kept after you download either' : ''}. Close the tab and it is gone. Want it erased on schedule even if you never download it? Press "Start the timer now".`;
+    return;
+  }
+  el.startNow.hidden = true;
   el.clock.hidden = false;
   el.fuse.hidden = false;
-  el.del.hidden = false;
-  el.statusText.textContent = cur.burn ? 'Erases from this device after your first download, or when the timer runs out.' : 'Erases from this device when the timer runs out.';
-  el.notice.textContent = cur.stored
-    ? cur.burn
-      ? 'The saved copy is erased as soon as you download it.'
-      : 'Reopen it any time from "Saved on this device" until the timer ends.'
-    : 'This browser would not let us keep a copy, so it only exists on this page until the timer ends.';
+  el.del.textContent = 'Erase now';
+  if (!cur.downloaded) el.statusText.textContent = 'Timer running. Download it before the time is up: it is erased when the timer ends, downloaded or not.';
+  else if (cur.burn) el.statusText.textContent = 'Downloaded. No copy is kept on this device; this preview clears when the timer runs out.';
+  else el.statusText.textContent = 'Downloaded. This copy erases from this device when the timer runs out.';
+  if (cur.saving) el.notice.textContent = '';
+  else if (cur.stored) el.notice.textContent = 'Reopen it any time from "Saved on this device" until the timer ends.';
+  else if (cur.burn) el.notice.textContent = 'You can still download it again until the timer ends.';
+  else el.notice.textContent = 'This browser would not let us keep a copy, so it only exists on this page until the timer ends.';
+}
+
+// First download of a timed PDF: only now does the erase timer start, and only now is a copy saved on this device.
+async function armTimer() {
+  const mine = cur;
+  if (!mine || mine.phase !== 'waiting') return;
+  const now = Date.now();
+  const ms = mine.ttl * 1000;
+  Object.assign(mine, { phase: 'counting', createdAt: now, expiresAt: now + ms, totalMs: ms, saving: storageOk && !mine.burn });
+  showStatus();
+  tick();
+  if (mine.saving) {
+    const ok = await store.save({ id: mine.id, createdAt: mine.createdAt, expiresAt: mine.expiresAt, filename: mine.filename, doc: mine.doc, pdf: mine.blob, burn: false });
+    mine.saving = false;
+    if (ok) {
+      mine.stored = true;
+      if (mine.expiresAt > Date.now()) registry.set(mine.id, entryOf(mine));
+      else await store.remove(mine.id);
+    }
+    if (cur === mine) showStatus();
+  }
+  renderSaved();
+  proof.refresh();
 }
 
 function detachCurrent() {
   cur = null;
   el.paper.replaceChildren();
   el.notice.textContent = '';
+  el.startNow.hidden = true;
 }
 
 async function wipeScreen(reason) {
@@ -399,6 +501,7 @@ async function wipeScreen(reason) {
     await store.remove(gone.id);
   }
   renderSaved();
+  if (reason) proof.recordErase(ERASE_LABELS[key]);
   if (!reason) return show('empty');
   const [title, text] = WIPED[key];
   el.wipedTitle.textContent = title;
@@ -409,13 +512,17 @@ async function wipeScreen(reason) {
 function tick() {
   const now = Date.now();
   let changed = false;
+  const removals = [];
+  let otherExpired = false;
   for (const [id, e] of registry) {
     if (e.expiresAt <= now) {
       registry.delete(id);
-      store.remove(id);
+      removals.push(store.remove(id));
       changed = true;
+      if (id !== cur?.id) otherExpired = true;
     }
   }
+  if (otherExpired) Promise.all(removals).then(() => proof.recordErase('the time was up for a saved copy'));
   if (cur?.expiresAt && cur.expiresAt <= now) wipeScreen('expired');
   else if (cur?.expiresAt) {
     const left = cur.expiresAt - now;
@@ -429,7 +536,10 @@ function tick() {
 async function present(result, ttl, source) {
   const blob = new Blob([result.pdf], { type: 'application/pdf' });
   result.pdf.fill(0); // the bytes now live only inside the Blob
-  cur = { id: null, stored: false, filename: result.filename, blob, burn: false, doc: result.doc, source, createdAt: 0, expiresAt: 0, totalMs: 0 };
+  cur = {
+    id: null, stored: false, filename: result.filename, blob, burn: false, doc: result.doc, source, engine: result.engine,
+    createdAt: 0, expiresAt: 0, totalMs: 0, ttl, phase: ttl === 0 ? 'instant' : 'waiting', downloaded: false, saving: false,
+  };
   renderDoc(result.doc);
 
   const notes = [];
@@ -447,22 +557,21 @@ async function present(result, ttl, source) {
     el.clock.hidden = true;
     el.fuse.hidden = true;
     el.del.hidden = true;
+    el.startNow.hidden = true;
     el.statusText.textContent = result.engine === 'ai' ? 'Instant mode: this site saved nothing.' : 'Instant mode: nothing was saved anywhere.';
     el.notice.textContent = 'This preview lives only in this tab. Use "Clear everything" when you are done.';
   } else {
-    const now = Date.now();
-    Object.assign(cur, { id: newId(), createdAt: now, expiresAt: now + ttl * 1000, totalMs: ttl * 1000, burn: el.burn.checked });
-    if (storageOk) {
-      cur.stored = await store.save({ id: cur.id, createdAt: cur.createdAt, expiresAt: cur.expiresAt, filename: cur.filename, doc: cur.doc, pdf: blob, burn: cur.burn });
-      if (cur.stored) registry.set(cur.id, entryOf(cur));
-    }
-    showTimedStatus();
-    tick();
+    Object.assign(cur, { id: newId(), burn: el.burn.checked });
+    // The person chooses when the countdown starts: right away, or (the default) at their first download, so a short
+    // timer can never run out before they have had the chance to download. "Start the timer now" can still start it later.
+    if (form.elements.timerStart.value === 'now') await armTimer();
+    else showStatus();
   }
   show('result');
   renderSaved();
   el.paper.focus({ preventScroll: true });
   revealResult();
+  proof.refresh();
 }
 
 async function openSaved(id) {
@@ -476,10 +585,11 @@ async function openSaved(id) {
   cur = {
     id, stored: true, filename: item.filename, blob: item.pdf, burn: Boolean(item.burn), doc: item.doc,
     createdAt: item.createdAt, expiresAt: item.expiresAt, totalMs: Math.max(1, item.expiresAt - item.createdAt),
+    ttl: Math.round((item.expiresAt - item.createdAt) / 1000), phase: 'counting', downloaded: true, saving: false,
   };
   renderDoc(item.doc);
   el.engineNote.hidden = true;
-  showTimedStatus();
+  showStatus();
   tick();
   show('result');
   el.paper.focus({ preventScroll: true });
@@ -500,6 +610,7 @@ async function deleteSaved(id) {
   const wasCurrent = cur?.id === id;
   await eraseStored(id);
   if (wasCurrent) wipeScreen('deleted');
+  else proof.recordErase('you deleted a saved copy');
 }
 
 // ---------- making the document
@@ -550,7 +661,11 @@ el.dl.addEventListener('click', async () => {
   if (!cur) return;
   if (cur.expiresAt && Date.now() >= cur.expiresAt) return wipeScreen('expired');
   saveBlob(cur.blob, cur.filename);
+  cur.downloaded = true;
+  if (cur.phase === 'waiting') return armTimer(); // the first download starts the erase timer
+  if (cur.phase === 'counting' && cur.id) showStatus(); // a timer started earlier: the status now says "Downloaded"
   if (cur.burn && cur.id && cur.stored) {
+    // a copy saved by an older version of the app with "erase after first download" ticked
     await eraseStored(cur.id);
     cur.burn = false;
     el.statusText.textContent = 'Downloaded. The saved copy is already erased; this preview clears when the timer runs out.';
@@ -558,7 +673,9 @@ el.dl.addEventListener('click', async () => {
   }
 });
 
-el.del.addEventListener('click', () => wipeScreen('deleted'));
+el.startNow.addEventListener('click', () => armTimer());
+
+el.del.addEventListener('click', () => wipeScreen(cur?.phase === 'waiting' ? 'discarded' : 'deleted'));
 
 el.clear.addEventListener('click', async () => {
   await wipeScreen('cleared');
@@ -571,7 +688,10 @@ el.eraseAll.addEventListener('click', async () => {
   await store.removeAll();
   registry.clear();
   if (cur?.stored) await wipeScreen('deleted');
-  else renderSaved();
+  else {
+    renderSaved();
+    proof.recordErase('you erased every saved copy');
+  }
 });
 
 el.savedList.addEventListener('click', (ev) => {

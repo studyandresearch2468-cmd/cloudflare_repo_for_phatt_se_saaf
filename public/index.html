@@ -38,6 +38,7 @@
     </div>
     <div class="top-right">
       <p id="privacyBadge" class="badge" role="status" aria-live="polite"></p>
+      <a class="btn small" href="#proof">Privacy check</a>
       <button id="installBtn" class="btn small" type="button" hidden>Install app</button>
     </div>
   </header>
@@ -105,6 +106,13 @@
             </select>
             <span class="hint">1 second to 7 days</span>
           </div>
+          <div id="timerStartRow" hidden>
+            <p class="sub-legend">The countdown starts&hellip;</p>
+            <div class="chips">
+              <label class="chip"><input type="radio" name="timerStart" value="download" checked><span>When I download</span></label>
+              <label class="chip"><input type="radio" name="timerStart" value="now"><span>As soon as it is made</span></label>
+            </div>
+          </div>
           <p id="retentionHint" class="hint"></p>
         </fieldset>
 
@@ -131,7 +139,7 @@
               <option value="redact">Redact: remove from the PDF for good</option>
             </select>
           </label>
-          <label class="check"><input id="burn" type="checkbox" disabled> <span>Erase the saved copy right after my first download</span></label>
+          <label class="check"><input id="burn" type="checkbox" disabled> <span>Never keep a saved copy on this device (the preview still clears when the timer ends)</span></label>
         </fieldset>
 
         <div id="ownerAsk" class="ask" role="group" aria-label="Owner name question" hidden>
@@ -151,7 +159,7 @@
         <section id="stage" class="panel stage" aria-live="polite">
           <div id="empty" class="state">
             <div class="paper ghost" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-            <p>Your document appears here. Nothing is saved unless you pick a time, and anything saved is erased on schedule.</p>
+            <p>Your document appears here. Nothing is saved until you download it. Then it is erased on the schedule you picked.</p>
           </div>
 
           <div id="loading" class="state" hidden>
@@ -171,7 +179,8 @@
             <article id="paper" class="paper" tabindex="-1"></article>
             <div class="actions">
               <button id="dl" class="btn primary" type="button">Download PDF</button>
-              <button id="del" class="btn danger" type="button" hidden>Delete now</button>
+              <button id="startNow" class="btn" type="button" hidden>Start the timer now</button>
+              <button id="del" class="btn danger" type="button" hidden>Erase now</button>
               <button id="clear" class="btn ghost" type="button">Clear everything</button>
             </div>
             <p id="notice" class="hint" role="status"></p>
@@ -192,6 +201,34 @@
           <p class="hint">Only in this browser. Each file erases itself when its timer ends.</p>
           <ul id="savedList"></ul>
         </section>
+
+        <section id="proof" class="panel proof" aria-labelledby="proofTitle">
+          <div class="proof-head">
+            <h2 id="proofTitle">Privacy check <span class="live" aria-hidden="true"></span><span class="sr">(updates live)</span></h2>
+            <button id="proofTest" class="btn small" type="button">Run a live test</button>
+          </div>
+          <p class="hint">Not promises. These are facts your browser reports right now, and you can repeat each one yourself.</p>
+          <ul id="proofList" class="proof-list"></ul>
+          <p id="proofTestOut" class="proof-test" role="status" hidden></p>
+          <details class="proof-more">
+            <summary>Every request this page made (<span id="proofNetCount">0</span>)</summary>
+            <div class="net-wrap">
+              <table class="proof-net">
+                <thead><tr><th scope="col">What</th><th scope="col">Address</th><th scope="col">Size</th></tr></thead>
+                <tbody id="proofNet"></tbody>
+              </table>
+            </div>
+          </details>
+          <details class="proof-more">
+            <summary>Check it yourself in 30 seconds</summary>
+            <ol>
+              <li>Let this page finish loading, then turn on airplane mode (or switch off Wi-Fi).</li>
+              <li>Choose "Just format my text", type anything and press Generate. It still works, because nothing in that path needs the internet.</li>
+              <li>With the internet back on, open your browser's developer tools (F12), go to the Network tab and generate again. No request carries your text.</li>
+              <li>In the same tools, open the Application (or Storage) tab to see saved files, cookies and local storage for this site.</li>
+            </ol>
+          </details>
+        </section>
       </div>
     </div>
   </main>
@@ -203,7 +240,7 @@
         <li><strong>Just format my text:</strong> your text is turned into a PDF inside your browser. It is never sent to a server, and the app keeps working offline after your first visit.</li>
         <li><strong>AI writes it</strong> (only if this site has AI switched on and you choose it): <span id="aiFootText">your prompt is sent to an AI service to write the text. This site does not store or log it, but the AI service receives it and has its own privacy terms. The PDF is still made on your device. Use Shield or Redact for sensitive details.</span></li>
         <li><strong>Instant:</strong> nothing is saved. The PDF and preview exist only in this tab until you clear or close it.</li>
-        <li><strong>Timed:</strong> a copy is kept in this browser's own storage and deleted automatically when the timer ends, together with the preview and the text you typed (if you have not changed it). The timer is watched every moment the page is open and checked again every time you open the app. If the browser stays closed past the time, the file is deleted the next time you open the app, and it is never shown or downloadable after it expires.</li>
+        <li><strong>Timed:</strong> nothing is saved until you download your PDF. Until then it exists only in this tab, and closing the tab erases it. When you download, the timer starts and a copy is kept in this browser's own storage, then deleted automatically when the timer ends, together with the preview and the text you typed (if you have not changed it). You can also start the timer yourself before downloading. The timer is watched every moment the page is open and checked again every time you open the app. If the browser stays closed past the time, the file is deleted the next time you open the app, and it is never shown or downloadable after it expires.</li>
         <li><strong>No accounts, cookies, ads or analytics.</strong> The website's host may still record routine visit data such as IP address and time, never your text.</li>
         <li><strong>Outside our control:</strong> the PDF you download, your browser's own history, how thoroughly your device wipes deleted storage, and the AI provider's own policy when AI mode is used.</li>
       </ul>

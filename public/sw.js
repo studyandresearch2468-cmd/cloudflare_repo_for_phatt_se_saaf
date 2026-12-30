@@ -1,6 +1,6 @@
 // Offline support. This caches ONLY this site's own static files so the app opens without a
 // connection. It never touches API calls, and your documents are never stored here.
-const VERSION = 'pss-2026-12-21-2';
+const VERSION = 'pss-2026-12-28-1';
 const FILES = [
   './',
   'index.html',
@@ -8,6 +8,7 @@ const FILES = [
   'app.js',
   'js/engine.js',
   'js/store.js',
+  'js/proof.js',
   'js/core/text.js',
   'js/core/redact.js',
   'js/core/owner.js',
