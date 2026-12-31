@@ -8,6 +8,8 @@ import { createProof } from './js/proof.js';
 
 // Launch-day welcome banner for Product Hunt visitors. After launch day, change true to false and upload the site again.
 const SHOW_LAUNCH_BANNER = true;
+// Shown in the footer so anyone can tell which version of the app they are looking at. Keep it equal to VERSION in sw.js.
+const APP_VERSION = '2026-12-31.1';
 
 const $ = (sel) => document.querySelector(sel);
 const form = $('#form');
@@ -17,6 +19,7 @@ const IDS = [
   'ownerName', 'ownerAsk', 'askName', 'askYes', 'askNo', 'phBanner', 'phClose', 'empty', 'loading', 'result',
   'wiped', 'wipedTitle', 'wipedText', 'statusText', 'clock', 'fuse', 'fuseFill', 'engineNote', 'paper', 'notice',
   'dl', 'del', 'clear', 'saved', 'savedList', 'eraseAll', 'optShield', 'aiNote', 'aiFootText', 'startNow', 'timerStartRow',
+  'appVersion', 'updateBar', 'updateBtn',
 ];
 const el = Object.fromEntries(IDS.map((id) => [id, document.getElementById(id)]));
 for (const [id, node] of Object.entries(el)) if (!node) console.error(`Missing element #${id}`);
@@ -674,6 +677,7 @@ el.dl.addEventListener('click', async () => {
 });
 
 el.startNow.addEventListener('click', () => armTimer());
+el.updateBtn.addEventListener('click', () => location.reload());
 
 el.del.addEventListener('click', () => wipeScreen(cur?.phase === 'waiting' ? 'discarded' : 'deleted'));
 
@@ -798,6 +802,23 @@ async function loadConfig() {
   }
 }
 
+// The app keeps a copy of itself for offline use. When a new version is installed in the background, load it
+// straight away if nothing is in progress; otherwise offer a button so typed text or a PDF is never lost by surprise.
+let updating = false;
+function watchUpdates() {
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker
+    .register('sw.js')
+    .then((reg) => document.addEventListener('visibilitychange', () => !document.hidden && reg.update().catch(() => {})))
+    .catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || updating) return;
+    updating = true;
+    if (!cur && !el.prompt.value.trim()) location.reload();
+    else el.updateBar.hidden = false;
+  });
+}
+
 async function boot() {
   el.phBanner.hidden = !SHOW_LAUNCH_BANNER;
   syncEngineUi();
@@ -805,7 +826,8 @@ async function boot() {
   updateCount();
   show('empty');
   setInterval(tick, 250);
-  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+  el.appVersion.textContent = APP_VERSION;
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) watchUpdates();
   storageOk = await store.available();
   await Promise.all([syncFromStore(), loadConfig()]);
   syncEngineUi();

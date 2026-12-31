@@ -22,6 +22,11 @@
   <script type="module" src="app.js"></script>
 </head>
 <body>
+  <aside id="updateBar" class="banner" role="status" hidden>
+    <p><strong>A new version is ready.</strong> Reload when you are done with this document.</p>
+    <button id="updateBtn" type="button" class="btn small">Reload now</button>
+  </aside>
+
   <aside id="phBanner" class="banner" role="note">
     <p><strong>Welcome, Product Hunt!</strong> Thanks for stopping by on launch day. No sign-up needed, so try it right now.</p>
     <button id="phClose" type="button" class="banner-x" aria-label="Dismiss welcome message">&times;</button>
@@ -245,6 +250,7 @@
         <li><strong>Outside our control:</strong> the PDF you download, your browser's own history, how thoroughly your device wipes deleted storage, and the AI provider's own policy when AI mode is used.</li>
       </ul>
     </details>
+    <p class="ver">Version <span id="appVersion"></span></p>
   </footer>
   <noscript><p class="noscript">This app needs JavaScript to turn your text into a PDF on your device.</p></noscript>
 </body>
